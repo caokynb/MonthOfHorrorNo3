@@ -55,3 +55,26 @@ All official Unity skills from `https://github.com/Unity-Technologies/skills` ar
   - `manage-cloud-build`: Unity Build Automation targets and troubleshooting.
   - `create-xr`: OpenXR and XR Rig setup.
   - `new-unity-project`: Paved path for starting a new Unity game.
+
+---
+
+## Unity 6 Formal Verification Rule (Adapted from 100x)
+
+### 1. Discuss Before Coding (Intent Gate)
+- Treat brainstorming, architectural questions, or *"tôi nghĩ là..."* as design discussion only: analyze trade-offs and propose options, writing **zero code** until the user explicitly confirms implementation.
+
+### 2. Six Verification Properties (Required for Stateful Systems & Interactions)
+Before writing or modifying gameplay state machines, controllers, UI puzzles, or interaction scripts (`GameModeManager`, `InteractionDetector`, `DockableIsland`, `PaperAssemblyController`, etc.), verify these six concrete properties:
+1. **State:** List exact active states and coexisting components per state (e.g., which controllers, colliders, UI panels, and `InteractionDetector`s are active in `Sailing` vs `OnFoot` vs `PuzzleOpen`).
+2. **Transitions:** Define every trigger entering/exiting a state and what must turn **off** in the same frame when another turns **on** (e.g., disable inactive detectors immediately to prevent same-frame double-toggles; clear/reset transient state on `OnDisable`).
+3. **Preconditions:** Guard every action before execution (e.g., check `texture.isReadable` before setting `alphaHitTestMinimumThreshold`; validate active mode before `Interact()`; verify `Canvas.ForceUpdateCanvases()` before reading `RectTransform.rect`).
+4. **Postconditions:** Guarantee cleanup and restoration immediately after an action completes (e.g., clear/hide `_feedbackText` on `ClosePuzzle()`; re-enable player colliders/controls after `DetachFromBoat()`).
+5. **Invariants:** State properties that must hold across all reachable states:
+   - *Single Active Target:* Input actions (drag, rotate, interact) affect at most one target at a time, with key conflicts (`E` interact vs `Q`/`E` rotate) explicitly locked out.
+   - *Transform & Physics Isolation:* Never parent clean UI/character sprites under non-uniformly scaled parents (`worldPositionStays = true`) causing shear; disable all `Collider` components (`GetComponents<Collider>()`) when attaching non-parented characters to a dynamic `Rigidbody`.
+   - *Unity 6 URP / Input Invariants:* Check `activeInputHandler` (`InputSystemUIInputModule` when Input System only); custom URP lit shaders must support Forward+ (`_CLUSTER_LIGHT_LOOP` + `LIGHT_LOOP_BEGIN`), and stylized surfaces must avoid high-frequency world-space quantization (`floor`) that aliases into pixel static.
+6. **Liveness:** Confirm the player can never become stuck or soft-locked (e.g., overlapping draggable UI pieces stay reachable via Right-Click send-to-back and spaced scatter; no progress-blocking dead ends).
+
+### 3. Seams & Build Verification Gate
+- **Check Seams:** Whenever editing `GameEvents`, `IInteractable`, or shared managers, trace both caller and callee order-of-execution in the same frame and verify scene/prefab settings (`.unity`, `.meta`, `ProjectSettings.asset`) directly instead of assuming defaults.
+- **Verify Before Reporting:** Run `dotnet build Assembly-CSharp.csproj` after the final C# edit (noting if newly created `.cs` files await Unity Editor `.csproj` regeneration) and provide the `WORKFLOW.md` Handover Checklist.

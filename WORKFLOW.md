@@ -11,6 +11,8 @@ Tài liệu này xác định vai trò, nguyên tắc làm việc, tiêu chuẩn
   * Tuân thủ triệt để nguyên tắc lập trình hướng đối tượng (OOP) và SOLID.
   * **Tuyệt đối không tự ý `git commit` hay `git push`** vào repo; chỉ được phép kiểm tra trạng thái (`git status`, `git diff`, đọc file).
   * Luôn đọc lại file `WORKFLOW.md` trước khi bắt đầu bất kỳ tác vụ nào.
+  * **Chỉ code khi User xác nhận làm:** Khi User đang nêu ý tưởng hoặc hỏi thảo luận, chỉ phân tích phương án; chỉ tạo/sửa file code khi User chốt đồng ý triển khai.
+  * **Kiểm chứng 6 tiêu chí (Unity 6 Verification Rule trong `AGENTS.md`):** Với mọi hệ thống có trạng thái, UI tương tác hoặc vật lý, bắt buộc rà soát đủ *State, Transitions, Preconditions, Postconditions, Invariants, Liveness* và kiểm tra điểm nối (Seams) + build trước khi bàn giao.
   * Sau khi hoàn tất phần code, **bắt buộc phải cung cấp hướng dẫn rõ ràng, chi tiết từng bước** cho User về những việc cần thao tác trong Unity Editor hoặc bên ngoài.
 
 * **User (Trưởng dự án / Level Designer / Technical Artist / Integrator):**
