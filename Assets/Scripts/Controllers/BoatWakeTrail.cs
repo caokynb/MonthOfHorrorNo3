@@ -32,15 +32,6 @@ namespace EchoesOfTheDeep.Controllers
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody>();
-
-#if UNITY_EDITOR
-            if (_wakeMaterial == null)
-            {
-                _wakeMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/BoatWakeTrail.mat");
-            }
-#endif
-
-            CleanupOldEffects();
             EnsureWakeTrailExists();
         }
 
@@ -66,16 +57,6 @@ namespace EchoesOfTheDeep.Controllers
             {
                 // Keep trail normal pointing straight up in world space while matching boat Y heading
                 _wakeTrail.transform.rotation = Quaternion.Euler(-90f, transform.eulerAngles.y, 0f);
-            }
-        }
-
-        private void CleanupOldEffects()
-        {
-            string[] legacyNames = { "Wake_Left", "Wake_Right", "DonStarveWakeRipples" };
-            foreach (string childName in legacyNames)
-            {
-                Transform child = transform.Find(childName);
-                if (child != null) Destroy(child.gameObject);
             }
         }
 

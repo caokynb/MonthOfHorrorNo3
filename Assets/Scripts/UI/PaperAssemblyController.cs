@@ -57,9 +57,11 @@ namespace EchoesOfTheDeep.UI
         private Vector2[] _expectedLocalOffsets;
         private float[] _expectedRelativeAngles;
         private bool _hasCapturedSolution;
+        private bool _isControlLocked;
         private bool _wasPlayerControlledBeforeOpen;
         private InteractionDetector _playerInteractionDetector;
         private bool _wasDetectorEnabledBeforeOpen;
+        private System.Action _onConfirmed;
 
         public PaperPieceUI SelectedPiece { get; private set; }
         public PaperPieceUI DraggingPiece { get; private set; }
@@ -117,7 +119,7 @@ namespace EchoesOfTheDeep.UI
             OpenPuzzle(_defaultSheetPrefab);
         }
 
-        public void OpenPuzzle(GameObject sheetPrefab)
+        public void OpenPuzzle(GameObject sheetPrefab, System.Action onConfirmed = null)
         {
             LockPlayerControl();
 
@@ -127,16 +129,19 @@ namespace EchoesOfTheDeep.UI
             }
 
             ClearActiveSheetInstance();
+            _onConfirmed = onConfirmed;
 
             if (sheetPrefab != null)
             {
                 LoadSheetFromPrefab(sheetPrefab);
+                InitializeActivePieces();
                 Canvas.ForceUpdateCanvases();
                 CaptureSolutionFromLayout();
             }
             else
             {
                 LoadPiecesFromSceneFallback();
+                InitializeActivePieces();
                 Canvas.ForceUpdateCanvases();
                 if (!_hasCapturedSolution)
                 {
@@ -150,6 +155,7 @@ namespace EchoesOfTheDeep.UI
 
         public void ClosePuzzle()
         {
+            _onConfirmed = null;
             ClearActiveSheetInstance();
 
             if (_feedbackText != null)
@@ -170,11 +176,13 @@ namespace EchoesOfTheDeep.UI
         {
             float accuracy = CalculateAccuracy();
             string phrase = GetAccuracyPhrase(accuracy);
+            System.Action onConfirmed = _onConfirmed;
 
             LastAccuracy = accuracy;
             LastFeedbackPhrase = phrase;
 
             ClosePuzzle();
+            onConfirmed?.Invoke();
 
             if (_broadcastPhraseAfterConfirm && !string.IsNullOrEmpty(phrase))
             {
@@ -186,10 +194,27 @@ namespace EchoesOfTheDeep.UI
 
         public string GetAccuracyPhrase(float accuracy)
         {
-            if (accuracy < 0.25f) return _tierVeryLowMessage;
-            if (accuracy < 0.50f) return _tierLowMessage;
-            if (accuracy <= 0.75f) return _tierMediumMessage;
-            return _tierHighMessage;
+            return GetAccuracyPhraseForThresholds(
+                accuracy,
+                _tierVeryLowMessage,
+                _tierLowMessage,
+                _tierMediumMessage,
+                _tierHighMessage);
+        }
+
+        /// <summary>Maps normalized accuracy [0..1] to the 4 tier phrases: 0-25%, 25-60%, 60-90%, 90-100%.</summary>
+        public static string GetAccuracyPhraseForThresholds(
+            float accuracy,
+            string veryLowMessage,
+            string lowMessage,
+            string mediumMessage,
+            string highMessage)
+        {
+            float clamped = Mathf.Clamp01(accuracy);
+            if (clamped < 0.25f) return veryLowMessage;
+            if (clamped < 0.60f) return lowMessage;
+            if (clamped < 0.90f) return mediumMessage;
+            return highMessage;
         }
 
         public void SetSelectedPiece(PaperPieceUI piece)
@@ -241,6 +266,8 @@ namespace EchoesOfTheDeep.UI
 
             for (int i = 1; i < _activePieces.Count; i++)
             {
+                if (i >= _expectedLocalOffsets.Length || i >= _expectedRelativeAngles.Length) break;
+
                 PaperPieceUI piece = _activePieces[i];
                 if (piece == null) continue;
 
@@ -279,14 +306,6 @@ namespace EchoesOfTheDeep.UI
 
             _activePieces.Clear();
             _activePieces.AddRange(_activeSheetInstance.GetComponentsInChildren<PaperPieceUI>(true));
-
-            for (int i = 0; i < _activePieces.Count; i++)
-            {
-                if (_activePieces[i] != null)
-                {
-                    _activePieces[i].Initialize(this, _boardArea);
-                }
-            }
         }
 
         private void LoadPiecesFromSceneFallback()
@@ -301,13 +320,19 @@ namespace EchoesOfTheDeep.UI
             {
                 _activePieces.AddRange(_sheetContainer.GetComponentsInChildren<PaperPieceUI>(true));
             }
+        }
 
-            for (int i = 0; i < _activePieces.Count; i++)
+        private void InitializeActivePieces()
+        {
+            for (int i = _activePieces.Count - 1; i >= 0; i--)
             {
-                if (_activePieces[i] != null)
+                if (_activePieces[i] == null)
                 {
-                    _activePieces[i].Initialize(this, _boardArea);
+                    _activePieces.RemoveAt(i);
+                    continue;
                 }
+
+                _activePieces[i].Initialize(this, _boardArea);
             }
         }
 
@@ -434,6 +459,8 @@ namespace EchoesOfTheDeep.UI
 
         private void LockPlayerControl()
         {
+            if (_isControlLocked) return;
+
             if (_playerController == null)
             {
                 _playerController = FindAnyObjectByType<PlayerCharacterController>();
@@ -454,10 +481,15 @@ namespace EchoesOfTheDeep.UI
                     _playerInteractionDetector.enabled = false;
                 }
             }
+
+            _isControlLocked = true;
         }
 
         private void RestorePlayerControl()
         {
+            if (!_isControlLocked) return;
+            _isControlLocked = false;
+
             if (_playerController != null)
             {
                 if (_wasPlayerControlledBeforeOpen)

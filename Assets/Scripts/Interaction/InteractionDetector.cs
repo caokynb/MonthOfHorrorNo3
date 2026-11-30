@@ -19,6 +19,7 @@ namespace EchoesOfTheDeep.Interaction
 
         private IInteractable _currentInteractable;
         private readonly Collider[] _overlapResults = new Collider[16];
+        private GUIStyle _promptGuiStyle;
 
         public IInteractable CurrentInteractable => _currentInteractable;
 
@@ -52,6 +53,7 @@ namespace EchoesOfTheDeep.Interaction
             int hitCount = Physics.OverlapSphereNonAlloc(transform.position, _detectionRadius, _overlapResults, _interactionLayer);
             IInteractable closestInteractable = null;
             float closestDistanceSqr = float.MaxValue;
+            bool closestIsTrigger = false;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -68,12 +70,16 @@ namespace EchoesOfTheDeep.Interaction
                 {
                     Vector3 targetPos = col.ClosestPoint(transform.position);
                     float distSqr = (targetPos - transform.position).sqrMagnitude;
-                    // Prefer trigger item colliders when distance ties (e.g. player standing on island ground collider)
-                    bool preferTie = col.isTrigger && Mathf.Abs(distSqr - closestDistanceSqr) < 0.05f;
 
-                    if (distSqr < closestDistanceSqr || preferTie)
+                    // Trigger colliders (items) beat solid terrain colliders (island ground) regardless of distance edge
+                    bool wins = col.isTrigger
+                        ? (!closestIsTrigger || distSqr < closestDistanceSqr)
+                        : (!closestIsTrigger && distSqr < closestDistanceSqr);
+
+                    if (wins)
                     {
                         closestDistanceSqr = distSqr;
+                        closestIsTrigger = col.isTrigger;
                         closestInteractable = interactable;
                     }
                 }
@@ -129,20 +135,23 @@ namespace EchoesOfTheDeep.Interaction
             if (!_showOnGuiPrompt || _currentInteractable == null) return;
             if (string.IsNullOrEmpty(_currentInteractable.InteractionPrompt)) return;
 
-            GUIStyle style = new GUIStyle(GUI.skin.box)
+            if (_promptGuiStyle == null)
             {
-                fontSize = 18,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-            style.normal.textColor = Color.yellow;
+                _promptGuiStyle = new GUIStyle(GUI.skin.box)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _promptGuiStyle.normal.textColor = Color.yellow;
+            }
 
             float width = 340f;
             float height = 48f;
             float x = (Screen.width - width) * 0.5f;
             float y = Screen.height - 110f;
 
-            GUI.Box(new Rect(x, y, width, height), _currentInteractable.InteractionPrompt, style);
+            GUI.Box(new Rect(x, y, width, height), _currentInteractable.InteractionPrompt, _promptGuiStyle);
         }
 
         private void OnDrawGizmosSelected()

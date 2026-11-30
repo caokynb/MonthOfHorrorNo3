@@ -17,14 +17,23 @@ namespace EchoesOfTheDeep.Controllers
         [Range(0.2f, 1f)]
         [SerializeField] private float _handlingMultiplier = 1f;
 
+        [Header("Dread Veering")]
+        [SerializeField] private float _maxDriftTorque = 24f;
+        [SerializeField] private float _driftFrequency = 0.45f;
+        [SerializeField] private float _minSpeedForDrift = 0.25f;
+        [Range(0f, 1f)]
+        [SerializeField] private float _driftIntensity = 0f;
+
         [Header("Input Action (Optional)")]
         [SerializeField] private InputActionReference _moveAction;
 
         private Rigidbody _rigidbody;
         private Vector2 _inputVector;
         private bool _isControlled = true;
+        private float _driftSeed;
 
         public bool IsControlled => _isControlled;
+        public float DriftIntensity => _driftIntensity;
 
         private void Awake()
         {
@@ -35,6 +44,7 @@ namespace EchoesOfTheDeep.Controllers
             _rigidbody.constraints = RigidbodyConstraints.FreezePositionY |
                                      RigidbodyConstraints.FreezeRotationX |
                                      RigidbodyConstraints.FreezeRotationZ;
+            _driftSeed = Random.Range(0f, 100f);
         }
 
         private void OnEnable()
@@ -99,10 +109,24 @@ namespace EchoesOfTheDeep.Controllers
                 _rigidbody.AddForce(force, ForceMode.Acceleration);
             }
 
-            if (Mathf.Abs(steering) > 0.01f)
+            float effectiveTurnTorque = _turnTorque * _handlingMultiplier;
+            float totalTurnDegrees = Mathf.Abs(steering) > 0.01f
+                ? steering * effectiveTurnTorque * Time.fixedDeltaTime
+                : 0f;
+
+            bool isMovingOrThrottling = Mathf.Abs(throttle) > 0.01f ||
+                                        _rigidbody.linearVelocity.sqrMagnitude >= (_minSpeedForDrift * _minSpeedForDrift);
+
+            if (_driftIntensity > 0.001f && isMovingOrThrottling)
             {
-                float turnAmount = steering * _turnTorque * _handlingMultiplier * Time.fixedDeltaTime;
-                Quaternion turnRotation = Quaternion.Euler(0f, turnAmount, 0f);
+                float noise = Mathf.PerlinNoise(Time.time * _driftFrequency, _driftSeed);
+                float cappedDriftTorque = ClampDriftTorque(_maxDriftTorque, effectiveTurnTorque);
+                totalTurnDegrees += ComputeDriftTurnDegrees(noise, _driftIntensity, cappedDriftTorque, Time.fixedDeltaTime);
+            }
+
+            if (Mathf.Abs(totalTurnDegrees) > 0.0001f)
+            {
+                Quaternion turnRotation = Quaternion.Euler(0f, totalTurnDegrees, 0f);
                 _rigidbody.MoveRotation(_rigidbody.rotation * turnRotation);
             }
         }
@@ -119,6 +143,23 @@ namespace EchoesOfTheDeep.Controllers
         public void SetHandlingMultiplier(float multiplier)
         {
             _handlingMultiplier = Mathf.Clamp(multiplier, 0.2f, 1f);
+        }
+
+        public void SetDriftIntensity(float intensity)
+        {
+            _driftIntensity = Mathf.Clamp01(intensity);
+        }
+
+        /// <summary>Caps drift below 65% of effective turn torque so player steering always retains net authority.</summary>
+        public static float ClampDriftTorque(float maxDriftTorque, float effectiveTurnTorque)
+        {
+            return Mathf.Min(Mathf.Max(0f, maxDriftTorque), Mathf.Max(0f, effectiveTurnTorque) * 0.65f);
+        }
+
+        public static float ComputeDriftTurnDegrees(float noiseSample01, float driftIntensity01, float maxDriftTorque, float deltaTime)
+        {
+            float signedSample = (Mathf.Clamp01(noiseSample01) * 2f) - 1f;
+            return signedSample * Mathf.Max(0f, maxDriftTorque) * Mathf.Clamp01(driftIntensity01) * Mathf.Max(0f, deltaTime);
         }
     }
 }

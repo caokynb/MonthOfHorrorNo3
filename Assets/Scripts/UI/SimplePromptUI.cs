@@ -18,8 +18,8 @@ namespace EchoesOfTheDeep.UI
         [SerializeField] private bool _enableGuiFallback = true;
 
         private string _currentNarrative = string.Empty;
-        private string _currentInteractionPrompt = string.Empty;
         private float _narrativeTimer = 0f;
+        private GUIStyle _narrativeGuiStyle;
 
         private void OnEnable()
         {
@@ -27,10 +27,6 @@ namespace EchoesOfTheDeep.UI
             GameEvents.OnNarrativeCleared += HandleNarrativeCleared;
             GameEvents.OnInteractionPromptChanged += HandleInteractionPromptChanged;
             GameEvents.OnInteractionPromptCleared += HandleInteractionPromptCleared;
-
-            // Backward compatibility
-            GameEvents.OnPromptDisplayed += HandleLegacyPrompt;
-            GameEvents.OnPromptCleared += HandleLegacyPromptCleared;
         }
 
         private void OnDisable()
@@ -39,9 +35,6 @@ namespace EchoesOfTheDeep.UI
             GameEvents.OnNarrativeCleared -= HandleNarrativeCleared;
             GameEvents.OnInteractionPromptChanged -= HandleInteractionPromptChanged;
             GameEvents.OnInteractionPromptCleared -= HandleInteractionPromptCleared;
-
-            GameEvents.OnPromptDisplayed -= HandleLegacyPrompt;
-            GameEvents.OnPromptCleared -= HandleLegacyPromptCleared;
         }
 
         private void Update()
@@ -76,55 +69,39 @@ namespace EchoesOfTheDeep.UI
 
         private void HandleInteractionPromptChanged(string prompt)
         {
-            _currentInteractionPrompt = prompt;
-
             if (_interactionPromptText != null) _interactionPromptText.text = prompt;
             if (_interactionPromptContainer != null) _interactionPromptContainer.SetActive(true);
         }
 
         private void HandleInteractionPromptCleared()
         {
-            _currentInteractionPrompt = string.Empty;
-
             if (_interactionPromptText != null) _interactionPromptText.text = string.Empty;
             if (_interactionPromptContainer != null) _interactionPromptContainer.SetActive(false);
-        }
-
-        private void HandleLegacyPrompt(string message)
-        {
-            if (string.IsNullOrEmpty(_currentNarrative))
-            {
-                _currentNarrative = message;
-                _narrativeTimer = 7f;
-            }
-        }
-
-        private void HandleLegacyPromptCleared()
-        {
-            // Không xóa narrative khi sự kiện legacy trigger
         }
 
         private void OnGUI()
         {
             if (!_enableGuiFallback) return;
 
-            // 1. Vẽ thông điệp cốt truyện / lời thoại kinh dị ở giữa màn hình (màu đỏ)
             if (!string.IsNullOrEmpty(_currentNarrative) && _narrativeText == null)
             {
-                GUIStyle narrativeStyle = new GUIStyle(GUI.skin.box)
+                if (_narrativeGuiStyle == null)
                 {
-                    fontSize = 24,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter
-                };
-                narrativeStyle.normal.textColor = new Color(1f, 0.25f, 0.25f);
+                    _narrativeGuiStyle = new GUIStyle(GUI.skin.box)
+                    {
+                        fontSize = 24,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleCenter
+                    };
+                    _narrativeGuiStyle.normal.textColor = new Color(1f, 0.25f, 0.25f);
+                }
 
                 float width = Mathf.Min(650f, Screen.width - 40f);
                 float height = 65f;
                 float x = (Screen.width - width) * 0.5f;
                 float y = Screen.height * 0.35f;
 
-                GUI.Box(new Rect(x, y, width, height), _currentNarrative, narrativeStyle);
+                GUI.Box(new Rect(x, y, width, height), _currentNarrative, _narrativeGuiStyle);
             }
         }
     }

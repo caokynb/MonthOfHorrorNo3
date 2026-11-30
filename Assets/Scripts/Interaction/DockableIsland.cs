@@ -6,7 +6,7 @@ using EchoesOfTheDeep.Controllers;
 
 namespace EchoesOfTheDeep.Interaction
 {
-    public class DockableIsland : MonoBehaviour, IInteractable
+    public class DockableIsland : MonoBehaviour, IInteractable, IInteractableFocus
     {
         [Header("Landing Adjustment")]
         [SerializeField] private float _landingOffsetFromEdge = 1.8f;
@@ -23,7 +23,13 @@ namespace EchoesOfTheDeep.Interaction
         [Tooltip("Thời gian hiển thị thông điệp cốt truyện (giây).")]
         [SerializeField] private float _narrativeDuration = 7f;
 
-        [Header("Interaction Strings")]
+        [Header("Custom Interact Popups (TextMeshProUGUI)")]
+        [Tooltip("Popup tự thiết kế hiện khi lái thuyền gần đảo (xuống đảo). Để trống nếu dùng Dock Prompt bên dưới.")]
+        [SerializeField] private GameObject _dockPopupObject;
+        [Tooltip("Popup tự thiết kế hiện khi đứng trên đảo gần thuyền (lên thuyền). Để trống nếu dùng Embark Prompt bên dưới.")]
+        [SerializeField] private GameObject _embarkPopupObject;
+
+        [Header("Fallback Interaction Strings (khi để trống Custom Popups)")]
         [SerializeField] private string _dockPrompt = "[E] Cập bến";
         [SerializeField] private string _embarkPrompt = "[E] Lên thuyền";
 
@@ -34,14 +40,24 @@ namespace EchoesOfTheDeep.Interaction
         private void Awake()
         {
             _islandCollider = GetComponent<Collider>();
+            HideAllPopups();
+        }
+
+        private void OnDisable()
+        {
+            HideAllPopups();
         }
 
         public string InteractionPrompt
         {
             get
             {
-                if (GameModeManager.Instance == null) return _dockPrompt;
-                return GameModeManager.Instance.CurrentMode == GameMode.Sailing ? _dockPrompt : _embarkPrompt;
+                bool isSailing = GameModeManager.Instance == null || GameModeManager.Instance.CurrentMode == GameMode.Sailing;
+                if (isSailing)
+                {
+                    return _dockPopupObject != null ? string.Empty : _dockPrompt;
+                }
+                return _embarkPopupObject != null ? string.Empty : _embarkPrompt;
             }
         }
 
@@ -77,9 +93,28 @@ namespace EchoesOfTheDeep.Interaction
             }
         }
 
+        public void OnFocusGained()
+        {
+            bool isSailing = GameModeManager.Instance == null || GameModeManager.Instance.CurrentMode == GameMode.Sailing;
+            GameObject activePopup = isSailing ? _dockPopupObject : _embarkPopupObject;
+            GameObject inactivePopup = isSailing ? _embarkPopupObject : _dockPopupObject;
+
+            if (inactivePopup != activePopup)
+            {
+                SetPopupActive(inactivePopup, false);
+            }
+            SetPopupActive(activePopup, true);
+        }
+
+        public void OnFocusLost()
+        {
+            HideAllPopups();
+        }
+
         public void Interact()
         {
             if (GameModeManager.Instance == null) return;
+            HideAllPopups();
 
             if (GameModeManager.Instance.CurrentMode == GameMode.Sailing)
             {
@@ -104,6 +139,20 @@ namespace EchoesOfTheDeep.Interaction
             {
                 GameModeManager.Instance.SwitchToSailing();
                 GameEvents.TriggerInteractionPromptCleared();
+            }
+        }
+
+        private void HideAllPopups()
+        {
+            SetPopupActive(_dockPopupObject, false);
+            SetPopupActive(_embarkPopupObject, false);
+        }
+
+        private static void SetPopupActive(GameObject popup, bool isActive)
+        {
+            if (popup != null && popup.activeSelf != isActive)
+            {
+                popup.SetActive(isActive);
             }
         }
 

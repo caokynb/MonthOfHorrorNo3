@@ -18,10 +18,7 @@ namespace EchoesOfTheDeep.Core
 
         // Sự kiện hoàn thành ghép tờ giấy (trả về độ chính xác 0f -> 1f)
         public static event Action<float> OnPaperAssembled;
-
-        // Backward compatibility
-        public static event Action<string> OnPromptDisplayed;
-        public static event Action OnPromptCleared;
+        public static event Action<float> OnDreadChanged;
 
         public static void TriggerGameModeChanged(GameMode mode) => OnGameModeChanged?.Invoke(mode);
         public static void TriggerIslandReached(int islandIndex) => OnIslandReached?.Invoke(islandIndex);
@@ -29,13 +26,11 @@ namespace EchoesOfTheDeep.Core
         public static void TriggerNarrativeDisplayed(string message, float duration = 7f)
         {
             OnNarrativeDisplayed?.Invoke(message, duration);
-            OnPromptDisplayed?.Invoke(message);
         }
 
         public static void TriggerNarrativeCleared()
         {
             OnNarrativeCleared?.Invoke();
-            OnPromptCleared?.Invoke();
         }
 
         public static void TriggerInteractionPromptChanged(string prompt)
@@ -53,7 +48,9 @@ namespace EchoesOfTheDeep.Core
             OnPaperAssembled?.Invoke(Mathf.Clamp01(accuracy));
         }
 
-        public static void TriggerPromptDisplayed(string prompt) => OnPromptDisplayed?.Invoke(prompt);
-        public static void TriggerPromptCleared() => OnPromptCleared?.Invoke();
+        public static void TriggerDreadChanged(float dreadLevel)
+        {
+            OnDreadChanged?.Invoke(Mathf.Clamp01(dreadLevel));
+        }
     }
 }

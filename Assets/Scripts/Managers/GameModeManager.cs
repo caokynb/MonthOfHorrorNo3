@@ -22,7 +22,6 @@ namespace EchoesOfTheDeep.Managers
 
         [Header("Camera Tracking")]
         [SerializeField] private CinemachineCamera _cinemachineCamera;
-        [SerializeField] private TopDownCameraFollow _fallbackCameraFollow;
 
         [Header("Initial State")]
         [SerializeField] private GameMode _initialMode = GameMode.Sailing;
@@ -121,11 +120,6 @@ namespace EchoesOfTheDeep.Managers
             if (_cinemachineCamera != null)
             {
                 _cinemachineCamera.Target.TrackingTarget = target;
-            }
-
-            if (_fallbackCameraFollow != null)
-            {
-                _fallbackCameraFollow.SetTarget(target);
             }
         }
     }

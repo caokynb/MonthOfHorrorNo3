@@ -74,12 +74,12 @@ namespace EchoesOfTheDeep.Interaction
                 return;
             }
 
-            if (_oneTimeOnly)
-            {
-                _hasCompleted = true;
-            }
+            PaperAssemblyController.Instance.OpenPuzzle(_sheetPrefab, _oneTimeOnly ? MarkCompleted : null);
+        }
 
-            PaperAssemblyController.Instance.OpenPuzzle(_sheetPrefab);
+        private void MarkCompleted()
+        {
+            _hasCompleted = true;
         }
 
         private void SetPopupActive(bool isActive)
