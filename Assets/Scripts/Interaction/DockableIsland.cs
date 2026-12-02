@@ -111,6 +111,27 @@ namespace EchoesOfTheDeep.Interaction
             HideAllPopups();
         }
 
+        public void BindSceneReferences(
+            GameObject dockPopup,
+            GameObject embarkPopup,
+            int islandIndex,
+            bool overrideNarrative = false,
+            bool showNarrativeOnDock = false,
+            string islandPromptText = null)
+        {
+            if (dockPopup != null) _dockPopupObject = dockPopup;
+            if (embarkPopup != null) _embarkPopupObject = embarkPopup;
+            _islandIndex = islandIndex;
+
+            if (overrideNarrative)
+            {
+                _showNarrativeOnDock = showNarrativeOnDock;
+                _islandPromptText = islandPromptText ?? string.Empty;
+            }
+
+            HideAllPopups();
+        }
+
         public void Interact()
         {
             if (GameModeManager.Instance == null) return;

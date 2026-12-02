@@ -64,6 +64,13 @@ namespace EchoesOfTheDeep.Interaction
             SetPopupActive(false);
         }
 
+        public void BindSceneReferences(GameObject interactPopup, GameObject sheetPrefabOverride = null)
+        {
+            if (interactPopup != null) _interactPopupObject = interactPopup;
+            if (sheetPrefabOverride != null) _sheetPrefab = sheetPrefabOverride;
+            SetPopupActive(false);
+        }
+
         public void Interact()
         {
             SetPopupActive(false);

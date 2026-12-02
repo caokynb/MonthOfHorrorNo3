@@ -3,6 +3,7 @@ using UnityEngine;
 using EchoesOfTheDeep.Audio;
 using EchoesOfTheDeep.Core;
 using EchoesOfTheDeep.Controllers;
+using EchoesOfTheDeep.Environment;
 using EchoesOfTheDeep.Managers;
 using EchoesOfTheDeep.UI;
 
@@ -253,6 +254,120 @@ namespace EchoesOfTheDeep.Tests
         {
             Assert.IsFalse(CornerWatcherUI.ShouldAutoResolveImageOnSelf(hasCanvasComponent: true));
             Assert.IsTrue(CornerWatcherUI.ShouldAutoResolveImageOnSelf(hasCanvasComponent: false));
+        }
+
+        [Test]
+        public void SequentialIslandSpawner_ComputeDistanceBounds_ScalesWithStepAndDreadAndClampsSafely()
+        {
+            SequentialIslandSpawner.ComputeDistanceBounds(0, 50f, 75f, 25f, 260f, 0f, 30f, 25f, out float min0, out float max0);
+            Assert.AreEqual(50f, min0, 0.0001f);
+            Assert.AreEqual(75f, max0, 0.0001f);
+
+            SequentialIslandSpawner.ComputeDistanceBounds(1, 50f, 75f, 25f, 260f, 0f, 30f, 25f, out float min1, out float max1);
+            Assert.AreEqual(75f, min1, 0.0001f);
+            Assert.AreEqual(100f, max1, 0.0001f);
+
+            SequentialIslandSpawner.ComputeDistanceBounds(2, 50f, 75f, 25f, 260f, 1.5f, 30f, 25f, out float min2, out float max2);
+            Assert.AreEqual(130f, min2, 0.0001f);
+            Assert.AreEqual(155f, max2, 0.0001f);
+
+            SequentialIslandSpawner.ComputeDistanceBounds(20, 50f, 75f, 25f, 260f, 1f, 30f, 25f, out float minCap, out float maxCap);
+            Assert.AreEqual(260f, minCap, 0.0001f);
+            Assert.AreEqual(260f, maxCap, 0.0001f);
+
+            // Negative step, inverted min/max, and cap below minSafeClearance clamp safely to minSafeClearance
+            SequentialIslandSpawner.ComputeDistanceBounds(-3, 40f, 20f, -10f, 15f, -1f, -5f, 25f, out float minSafe, out float maxSafe);
+            Assert.AreEqual(25f, minSafe, 0.0001f);
+            Assert.AreEqual(25f, maxSafe, 0.0001f);
+        }
+
+        [Test]
+        public void SequentialIslandSpawner_ComputeSpawnDistance_InterpolatesAndClampsRoll()
+        {
+            float dMin = SequentialIslandSpawner.ComputeSpawnDistance(1, 50f, 75f, 25f, 260f, 0f, 30f, 25f, -0.5f);
+            float dMid = SequentialIslandSpawner.ComputeSpawnDistance(1, 50f, 75f, 25f, 260f, 0f, 30f, 25f, 0.5f);
+            float dMax = SequentialIslandSpawner.ComputeSpawnDistance(1, 50f, 75f, 25f, 260f, 0f, 30f, 25f, 1.5f);
+
+            Assert.AreEqual(75f, dMin, 0.0001f);
+            Assert.AreEqual(87.5f, dMid, 0.0001f);
+            Assert.AreEqual(100f, dMax, 0.0001f);
+        }
+
+        [Test]
+        public void SequentialIslandSpawner_ComputeSpawnPosition_PlacesOnHorizontalCircleAtSpawnY()
+        {
+            Vector3 origin = new Vector3(12f, 4f, -8f);
+            const float distance = 90f;
+            const float spawnY = 0f;
+
+            Vector3 east = SequentialIslandSpawner.ComputeSpawnPosition(origin, spawnY, distance, 0f);
+            Assert.AreEqual(102f, east.x, 0.001f);
+            Assert.AreEqual(spawnY, east.y, 0.001f);
+            Assert.AreEqual(-8f, east.z, 0.001f);
+
+            Vector3 north = SequentialIslandSpawner.ComputeSpawnPosition(origin, spawnY, distance, 0.25f);
+            Assert.AreEqual(12f, north.x, 0.001f);
+            Assert.AreEqual(spawnY, north.y, 0.001f);
+            Assert.AreEqual(82f, north.z, 0.001f);
+
+            Vector3 arbitrary = SequentialIslandSpawner.ComputeSpawnPosition(origin, spawnY, distance, 0.37f);
+            float horizontalDist = Vector2.Distance(new Vector2(origin.x, origin.z), new Vector2(arbitrary.x, arbitrary.z));
+            Assert.AreEqual(distance, horizontalDist, 0.001f);
+            Assert.AreEqual(spawnY, arbitrary.y, 0.001f);
+        }
+
+        [Test]
+        public void SequentialIslandSpawner_ShouldAdvanceOnSailing_EnforcesLifecycleAndLiveness()
+        {
+            // Boot Sailing event before ever docking must not advance
+            Assert.IsFalse(SequentialIslandSpawner.ShouldAdvanceOnSailing(true, false, false, true, true));
+            // Missing current island must not advance
+            Assert.IsFalse(SequentialIslandSpawner.ShouldAdvanceOnSailing(false, true, true, true, true));
+            // Incomplete required puzzle keeps island alive if player boards early
+            Assert.IsFalse(SequentialIslandSpawner.ShouldAdvanceOnSailing(true, true, false, true, true));
+            // Completed puzzle advances
+            Assert.IsTrue(SequentialIslandSpawner.ShouldAdvanceOnSailing(true, true, true, true, true));
+            // Island without puzzle still advances (liveness)
+            Assert.IsTrue(SequentialIslandSpawner.ShouldAdvanceOnSailing(true, true, false, true, false));
+            // Optional completion flag advances even without finishing puzzle
+            Assert.IsTrue(SequentialIslandSpawner.ShouldAdvanceOnSailing(true, true, false, false, true));
+        }
+
+        [Test]
+        public void IslandAudioBeacon_PlaceholderClip_IsMonoClickFreeAndPitchScales()
+        {
+            AudioClip clip = IslandAudioBeacon.CreatePlaceholderBeaconClip();
+            try
+            {
+                Assert.IsNotNull(clip);
+                Assert.AreEqual(1, clip.channels);
+                Assert.Greater(clip.samples, 1024);
+
+                float[] data = new float[clip.samples];
+                clip.GetData(data, 0);
+                Assert.AreEqual(0f, data[0], 0.001f);
+                Assert.AreEqual(0f, data[data.Length - 1], 0.001f);
+
+                float peak = 0f;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    float abs = Mathf.Abs(data[i]);
+                    if (abs > peak) peak = abs;
+                }
+                Assert.Greater(peak, 0.05f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(clip);
+            }
+
+            Assert.AreEqual(1f, IslandAudioBeacon.ComputeStagePitch(1, 0f, 0.78f), 0.0001f);
+            Assert.AreEqual(0.78f, IslandAudioBeacon.ComputeStagePitch(7, 0f, 0.78f), 0.0001f);
+            Assert.AreEqual(0.78f, IslandAudioBeacon.ComputeStagePitch(2, 1f, 0.78f), 0.0001f);
+
+            AnimationCurve rolloff = IslandAudioBeacon.BuildSpatialRolloffCurve(0.07f);
+            Assert.AreEqual(1f, rolloff.Evaluate(0f), 0.001f);
+            Assert.AreEqual(0.07f, rolloff.Evaluate(1f), 0.001f);
         }
     }
 }
