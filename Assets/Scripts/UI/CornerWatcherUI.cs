@@ -1,5 +1,7 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using EchoesOfTheDeep.Audio;
 using EchoesOfTheDeep.Controllers;
@@ -74,6 +76,18 @@ namespace EchoesOfTheDeep.UI
         [SerializeField] private float _scareShakeMagnitude = 28f;
         [SerializeField] private Vector2 _scareFullSize = new Vector2(900f, 900f);
 
+        [Header("Screen Noise & Audio Escalation")]
+        [Tooltip("Tùy chọn: UI Image toàn màn hình hiện filter nhiễu hạt ảnh (tự tạo nếu để trống).")]
+        [SerializeField] private Image _noiseOverlayImage;
+        [SerializeField] private Material _noiseOverlayMaterial;
+        [SerializeField] private Volume _postProcessVolume;
+        [Range(0f, 1f)]
+        [SerializeField] private float _initialVisualNoiseFloor = 0f;
+        [Range(0f, 1f)]
+        [SerializeField] private float _maxOverlayAlpha = 0.55f;
+        [Range(0.5f, 3f)]
+        [SerializeField] private float _noiseRampPower = 1.5f;
+
         private RectTransform _watcherRect;
         private Vector2 _defaultSizeDelta = new Vector2(220f, 220f);
         private Rigidbody _shipRigidbody;
@@ -84,9 +98,18 @@ namespace EchoesOfTheDeep.UI
         private float _checkTimer;
         private float _cooldownTimer;
         private float _escapeTimer;
+        private float _peekTotalDuration = DefaultBaseEscapeSeconds;
+        private float _peekElapsedSeconds;
         private int _currentCornerIndex;
         private Vector2 _offsetFromCorner;
         private Coroutine _scareCoroutine;
+
+        private FilmGrain _filmGrain;
+        private float _baselineFilmGrainIntensity;
+        private bool _baselineFilmGrainOverride;
+        private bool _hasCapturedFilmGrainBaseline;
+        private Material _runtimeNoiseMaterial;
+        private bool _createdNoiseOverlayObject;
 
         public WatcherState CurrentState => _state;
 
@@ -141,6 +164,7 @@ namespace EchoesOfTheDeep.UI
 
             _mainCamera = Camera.main;
             _checkTimer = Mathf.Max(0.5f, _checkInterval);
+            EnsureNoiseTargets();
             ResetToHidden(startCooldown: false);
         }
 
@@ -156,6 +180,21 @@ namespace EchoesOfTheDeep.UI
             }
 
             ResetToHidden(startCooldown: false);
+        }
+
+        private void OnDestroy()
+        {
+            if (_runtimeNoiseMaterial != null)
+            {
+                Destroy(_runtimeNoiseMaterial);
+                _runtimeNoiseMaterial = null;
+            }
+
+            if (_createdNoiseOverlayObject && _noiseOverlayImage != null)
+            {
+                Destroy(_noiseOverlayImage.gameObject);
+                _noiseOverlayImage = null;
+            }
         }
 
         private void Update()
@@ -217,7 +256,9 @@ namespace EchoesOfTheDeep.UI
         {
             _currentCornerIndex = Mathf.Clamp(cornerIndex, 0, CornerDirections.Length - 1);
             _state = WatcherState.Peeking;
-            _escapeTimer = escapeSeconds;
+            _peekTotalDuration = Mathf.Max(0.5f, escapeSeconds);
+            _peekElapsedSeconds = 0f;
+            _escapeTimer = _peekTotalDuration;
 
             Vector2 anchor = CornerAnchors[_currentCornerIndex];
             Vector2 cornerDir = CornerDirections[_currentCornerIndex];
@@ -236,6 +277,10 @@ namespace EchoesOfTheDeep.UI
                 _watcherRect.anchoredPosition = _offsetFromCorner;
                 _watcherImage.enabled = true;
             }
+
+            EnsureNoiseTargets();
+            float initialNoise = ComputePresenceNoiseIntensity(0f, _peekTotalDuration, _initialVisualNoiseFloor, _noiseRampPower);
+            ApplyWatcherNoise(initialNoise, updateAudio: true);
 
             (_audioController != null ? _audioController : OceanAudioController.Instance)?.PlayWatcherCue();
         }
@@ -276,6 +321,14 @@ namespace EchoesOfTheDeep.UI
                 return;
             }
 
+            _peekElapsedSeconds += deltaTime;
+            float noiseIntensity = ComputePresenceNoiseIntensity(
+                _peekElapsedSeconds,
+                _peekTotalDuration,
+                _initialVisualNoiseFloor,
+                _noiseRampPower);
+            ApplyWatcherNoise(noiseIntensity, updateAudio: true);
+
             _escapeTimer -= deltaTime;
             if (_escapeTimer <= 0f)
             {
@@ -287,6 +340,7 @@ namespace EchoesOfTheDeep.UI
         {
             if (_state == WatcherState.ScareQuitting) return;
             _state = WatcherState.ScareQuitting;
+            ApplyWatcherNoise(1f, updateAudio: false);
 
             if (_shipController != null)
             {
@@ -342,6 +396,7 @@ namespace EchoesOfTheDeep.UI
         {
             _state = WatcherState.Hidden;
             _escapeTimer = 0f;
+            _peekElapsedSeconds = 0f;
             _cooldownTimer = startCooldown ? Mathf.Max(0f, _postEscapeCooldown) : 0f;
 
             if (_watcherImage != null)
@@ -349,6 +404,128 @@ namespace EchoesOfTheDeep.UI
                 _watcherImage.rectTransform.sizeDelta = _defaultSizeDelta;
                 _watcherImage.enabled = false;
             }
+
+            ApplyWatcherNoise(0f, updateAudio: true);
+        }
+
+        private void EnsureNoiseTargets()
+        {
+            if (_postProcessVolume == null)
+            {
+                _postProcessVolume = FindAnyObjectByType<Volume>();
+            }
+
+            if (_postProcessVolume != null && !_hasCapturedFilmGrainBaseline)
+            {
+                if (_postProcessVolume.profile != null && _postProcessVolume.profile.TryGet(out _filmGrain))
+                {
+                    _baselineFilmGrainIntensity = _filmGrain.intensity.value;
+                    _baselineFilmGrainOverride = _filmGrain.intensity.overrideState;
+                    _hasCapturedFilmGrainBaseline = true;
+                }
+            }
+
+            if (_noiseOverlayImage == null)
+            {
+                Canvas parentCanvas = GetComponentInParent<Canvas>();
+                if (parentCanvas != null)
+                {
+                    var overlayGo = new GameObject("WatcherStaticOverlay", typeof(RectTransform), typeof(Image));
+                    overlayGo.transform.SetParent(parentCanvas.transform, false);
+
+                    if (_watcherRect != null && _watcherRect.parent == parentCanvas.transform)
+                    {
+                        overlayGo.transform.SetSiblingIndex(_watcherRect.GetSiblingIndex());
+                    }
+
+                    RectTransform rect = overlayGo.GetComponent<RectTransform>();
+                    rect.anchorMin = Vector2.zero;
+                    rect.anchorMax = Vector2.one;
+                    rect.offsetMin = Vector2.zero;
+                    rect.offsetMax = Vector2.zero;
+
+                    _noiseOverlayImage = overlayGo.GetComponent<Image>();
+                    _noiseOverlayImage.raycastTarget = false;
+                    _createdNoiseOverlayObject = true;
+                }
+            }
+
+            if (_noiseOverlayImage != null)
+            {
+                _noiseOverlayImage.raycastTarget = false;
+                if (_noiseOverlayMaterial == null)
+                {
+#if UNITY_EDITOR
+                    _noiseOverlayMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WatcherStaticOverlay.mat");
+#endif
+                    if (_noiseOverlayMaterial == null)
+                    {
+                        Shader noiseShader = Shader.Find("Custom/WatcherStaticNoise");
+                        if (noiseShader != null)
+                        {
+                            _runtimeNoiseMaterial = new Material(noiseShader);
+                            _noiseOverlayMaterial = _runtimeNoiseMaterial;
+                        }
+                    }
+                }
+
+                if (_noiseOverlayMaterial != null)
+                {
+                    _noiseOverlayImage.material = _noiseOverlayMaterial;
+                }
+            }
+        }
+
+        private void ApplyWatcherNoise(float intensity01, bool updateAudio)
+        {
+            float clamped = Mathf.Clamp01(intensity01);
+
+            if (_noiseOverlayImage != null)
+            {
+                if (clamped > 0.001f)
+                {
+                    if (!_noiseOverlayImage.enabled) _noiseOverlayImage.enabled = true;
+                    _noiseOverlayImage.color = new Color(1f, 1f, 1f, clamped * _maxOverlayAlpha);
+                }
+                else
+                {
+                    _noiseOverlayImage.color = new Color(1f, 1f, 1f, 0f);
+                    if (_noiseOverlayImage.enabled) _noiseOverlayImage.enabled = false;
+                }
+            }
+
+            if (_filmGrain != null && _hasCapturedFilmGrainBaseline)
+            {
+                if (clamped > 0.001f)
+                {
+                    _filmGrain.intensity.overrideState = true;
+                    _filmGrain.intensity.value = Mathf.Lerp(_baselineFilmGrainIntensity, 1f, clamped);
+                }
+                else
+                {
+                    _filmGrain.intensity.overrideState = _baselineFilmGrainOverride;
+                    _filmGrain.intensity.value = _baselineFilmGrainIntensity;
+                }
+            }
+
+            if (updateAudio)
+            {
+                OceanAudioController audio = _audioController != null ? _audioController : OceanAudioController.Instance;
+                audio?.SetWatcherNoiseIntensity(clamped);
+            }
+        }
+
+        public static float ComputePresenceNoiseIntensity(
+            float elapsedSeconds,
+            float totalEscapeSeconds,
+            float initialFloor01,
+            float rampPower)
+        {
+            float safeDuration = Mathf.Max(0.1f, totalEscapeSeconds);
+            float progress = Mathf.Clamp01(Mathf.Max(0f, elapsedSeconds) / safeDuration);
+            float curved = Mathf.Pow(progress, Mathf.Max(0.25f, rampPower));
+            float floor = Mathf.Clamp01(initialFloor01);
+            return Mathf.Lerp(floor, 1f, curved);
         }
 
         public static bool ShouldAutoResolveImageOnSelf(bool hasCanvasComponent)

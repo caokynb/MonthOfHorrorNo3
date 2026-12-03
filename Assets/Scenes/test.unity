@@ -14,7 +14,7 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 1
+  m_Fog: 0
   m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   m_FogMode: 1
   m_FogDensity: 0.01
@@ -363,7 +363,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1357819405}
-  - {fileID: 402278018}
   m_Father: {fileID: 716361963}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &142106669
@@ -484,6 +483,12 @@ MonoBehaviour:
   _quitDelaySeconds: 1.6
   _scareShakeMagnitude: 28
   _scareFullSize: {x: 900, y: 900}
+  _noiseOverlayImage: {fileID: 0}
+  _noiseOverlayMaterial: {fileID: 0}
+  _postProcessVolume: {fileID: 0}
+  _initialVisualNoiseFloor: 0.15
+  _maxOverlayAlpha: 0.85
+  _noiseRampPower: 1.25
 --- !u!114 &148594731
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1030,11 +1035,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 339291925}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
---- !u!4 &402278018 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-  m_PrefabInstance: {fileID: 4339565125159298911}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &405341249
 GameObject:
   m_ObjectHideFlags: 0
@@ -2402,14 +2402,19 @@ MonoBehaviour:
   _oceanAmbienceClip: {fileID: 0}
   _boatCreakClip: {fileID: 0}
   _watcherCueClip: {fileID: 0}
+  _watcherNoiseClip: {fileID: 0}
   _earrapeClip: {fileID: 0}
   _ambientSource: {fileID: 0}
   _boatCreakSource: {fileID: 0}
+  _watcherNoiseSource: {fileID: 0}
   _scareSource: {fileID: 0}
   _ambientBaseVolume: 0.7
   _boatMaxVolume: 0.45
   _boatMaxSpeedForAudio: 7
   _watcherCueVolume: 0.75
+  _watcherNoiseMaxVolume: 0.65
+  _watcherNoiseMinPitch: 0.85
+  _watcherNoiseMaxPitch: 1.25
   _earrapeVolume: 1
   _dipBaseInterval: 28
   _dipMinInterval: 10
@@ -3401,6 +3406,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EchoesOfTheDeep.Environment.SequentialIslandSpawner
   _ship: {fileID: 405341256}
+  _oceanGrid: {fileID: 716361962}
   _defaultIslandPrefab: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
   _initialSceneIsland: {fileID: 0}
   _dockPopupObject: {fileID: 96505014}
@@ -3415,32 +3421,32 @@ MonoBehaviour:
     _showNarrativeOnDock: 0
     _narrativeText: 
   - _islandPrefabOverride: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 1bb792404c5277348be24935f4510eab, type: 3}
+    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: b6fdd961f007e9141825efa4a9a0c26e, type: 3}
     _overrideNarrative: 0
     _showNarrativeOnDock: 0
     _narrativeText: 
   - _islandPrefabOverride: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 1bb792404c5277348be24935f4510eab, type: 3}
+    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: e1c00a53a6d7729419104458befbb8ff, type: 3}
     _overrideNarrative: 0
     _showNarrativeOnDock: 0
     _narrativeText: 
   - _islandPrefabOverride: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 1bb792404c5277348be24935f4510eab, type: 3}
+    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 9e94943c02cb9af428e8e4f9b08e9487, type: 3}
     _overrideNarrative: 0
     _showNarrativeOnDock: 0
     _narrativeText: 
   - _islandPrefabOverride: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 1bb792404c5277348be24935f4510eab, type: 3}
+    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 035e178e76a251c4ba5dae0a6fa03737, type: 3}
     _overrideNarrative: 0
     _showNarrativeOnDock: 0
     _narrativeText: 
   - _islandPrefabOverride: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 1bb792404c5277348be24935f4510eab, type: 3}
+    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 469cab4915a278640b78c8769654376d, type: 3}
     _overrideNarrative: 0
     _showNarrativeOnDock: 0
     _narrativeText: 
   - _islandPrefabOverride: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: 1bb792404c5277348be24935f4510eab, type: 3}
+    _sheetPrefabOverride: {fileID: 1446880782320770044, guid: aea97d79db328bb48895a9b6e00cd7a1, type: 3}
     _overrideNarrative: 0
     _showNarrativeOnDock: 0
     _narrativeText: 
@@ -4352,75 +4358,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
---- !u!1001 &4339565125159298911
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 109933359}
-    m_Modifications:
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 50
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 343151210014912557, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 350321926402085159, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: _interactPopupObject
-      value: 
-      objectReference: {fileID: 210786923}
-    - target: {fileID: 1835732892531306913, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: m_Name
-      value: Island1
-      objectReference: {fileID: 0}
-    - target: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: _dockPopupObject
-      value: 
-      objectReference: {fileID: 96505014}
-    - target: {fileID: 8093758168596401547, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
-      propertyPath: _embarkPopupObject
-      value: 
-      objectReference: {fileID: 96505014}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: f67b2515c797d9b4aa4b4fb1aaafcf39, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -369,5 +369,61 @@ namespace EchoesOfTheDeep.Tests
             Assert.AreEqual(1f, rolloff.Evaluate(0f), 0.001f);
             Assert.AreEqual(0.07f, rolloff.Evaluate(1f), 0.001f);
         }
+
+        [Test]
+        public void WatcherNoise_IntensityAndAudioScaleMonotonicallyWithPresence()
+        {
+            float startIntensity = CornerWatcherUI.ComputePresenceNoiseIntensity(0f, 8f, 0f, 1.5f);
+            float midIntensity = CornerWatcherUI.ComputePresenceNoiseIntensity(4f, 8f, 0f, 1.5f);
+            float endIntensity = CornerWatcherUI.ComputePresenceNoiseIntensity(8f, 8f, 0f, 1.5f);
+            float overIntensity = CornerWatcherUI.ComputePresenceNoiseIntensity(20f, 8f, 0f, 1.5f);
+
+            Assert.AreEqual(0f, startIntensity, 0.0001f);
+            Assert.Greater(midIntensity, startIntensity);
+            Assert.Less(midIntensity, endIntensity);
+            Assert.AreEqual(1f, endIntensity, 0.0001f);
+            Assert.AreEqual(1f, overIntensity, 0.0001f);
+
+            OceanAudioController.ComputeWatcherNoiseParameters(0f, 0.65f, 0.85f, 1.25f, out float volOff, out _);
+            OceanAudioController.ComputeWatcherNoiseParameters(midIntensity, 0.65f, 0.85f, 1.25f, out float volMid, out float pitchMid);
+            OceanAudioController.ComputeWatcherNoiseParameters(1f, 0.65f, 0.85f, 1.25f, out float volMax, out float pitchMax);
+
+            Assert.AreEqual(0f, volOff, 0.0001f);
+            Assert.Greater(volMid, 0f);
+            Assert.Greater(volMax, volMid);
+            Assert.AreEqual(0.65f, volMax, 0.0001f);
+            Assert.Greater(pitchMax, pitchMid);
+
+            AudioClip noiseClip = OceanAudioController.CreatePlaceholderWatcherNoiseClip();
+            try
+            {
+                Assert.IsNotNull(noiseClip);
+                Assert.AreEqual(1, noiseClip.channels);
+                float[] data = new float[noiseClip.samples];
+                noiseClip.GetData(data, 0);
+                Assert.AreEqual(0f, data[0], 0.001f);
+                Assert.AreEqual(0f, data[data.Length - 1], 0.001f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(noiseClip);
+            }
+        }
+
+        [Test]
+        public void EndlessOceanGrid_WrapPositionIntoGrid_KeepsInRangeAndLoopsAtThreeTiles()
+        {
+            const float tileSize = 300f;
+            Vector3 shipPos = new Vector3(100f, 0.25f, 40f); // center tile is (0, 0)
+
+            Vector3 nearPos = new Vector3(280f, 0f, -200f);
+            Assert.AreEqual(nearPos, EndlessOceanGrid.WrapPositionIntoGrid(nearPos, shipPos, tileSize));
+
+            Vector3 farEastPos = new Vector3(600f, 0f, 50f);
+            Vector3 wrappedEast = EndlessOceanGrid.WrapPositionIntoGrid(farEastPos, shipPos, tileSize);
+            Assert.AreEqual(-300f, wrappedEast.x, 0.001f);
+            Assert.AreEqual(0f, wrappedEast.y, 0.001f);
+            Assert.AreEqual(50f, wrappedEast.z, 0.001f);
+        }
     }
 }

@@ -204,6 +204,74 @@ namespace EchoesOfTheDeep.Environment
             AutoMeasureTileSize();
         }
 
+        public bool AttachToContainingTile(Transform targetTransform)
+        {
+            if (targetTransform == null) return false;
+
+            CollectPlanes();
+            if (_tileSize <= 0.1f) AutoMeasureTileSize();
+
+            Vector3 referencePos = _target != null ? _target.position : transform.position;
+            Vector3 wrappedPos = WrapPositionIntoGrid(targetTransform.position, referencePos, _tileSize);
+            targetTransform.position = wrappedPos;
+
+            int targetGridX = Mathf.RoundToInt(wrappedPos.x / _tileSize);
+            int targetGridZ = Mathf.RoundToInt(wrappedPos.z / _tileSize);
+
+            for (int i = 0; i < _allPlanes.Length; i++)
+            {
+                Transform plane = _allPlanes[i];
+                if (plane == null) continue;
+
+                int planeGridX = Mathf.RoundToInt(plane.position.x / _tileSize);
+                int planeGridZ = Mathf.RoundToInt(plane.position.z / _tileSize);
+                if (planeGridX == targetGridX && planeGridZ == targetGridZ)
+                {
+                    targetTransform.SetParent(plane, true);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static Vector3 WrapPositionIntoGrid(Vector3 worldPosition, Vector3 referencePosition, float tileSize)
+        {
+            if (tileSize <= 0.1f) return worldPosition;
+
+            int centerGridX = Mathf.RoundToInt(referencePosition.x / tileSize);
+            int centerGridZ = Mathf.RoundToInt(referencePosition.z / tileSize);
+            float span = 3f * tileSize;
+
+            float wrappedX = worldPosition.x;
+            int targetGridX = Mathf.RoundToInt(wrappedX / tileSize);
+            while (targetGridX - centerGridX > 1)
+            {
+                wrappedX -= span;
+                targetGridX -= 3;
+            }
+            while (targetGridX - centerGridX < -1)
+            {
+                wrappedX += span;
+                targetGridX += 3;
+            }
+
+            float wrappedZ = worldPosition.z;
+            int targetGridZ = Mathf.RoundToInt(wrappedZ / tileSize);
+            while (targetGridZ - centerGridZ > 1)
+            {
+                wrappedZ -= span;
+                targetGridZ -= 3;
+            }
+            while (targetGridZ - centerGridZ < -1)
+            {
+                wrappedZ += span;
+                targetGridZ += 3;
+            }
+
+            return new Vector3(wrappedX, worldPosition.y, wrappedZ);
+        }
+
         private void CollectPlanes()
         {
             _allPlanes[0] = _mainIsland;

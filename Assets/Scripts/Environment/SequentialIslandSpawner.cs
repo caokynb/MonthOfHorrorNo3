@@ -29,8 +29,9 @@ namespace EchoesOfTheDeep.Environment
 
         [Header("References")]
         [SerializeField] private Transform _ship;
+        [SerializeField] private EndlessOceanGrid _oceanGrid;
         [SerializeField] private DockableIsland _defaultIslandPrefab;
-        [Tooltip("Tùy chọn: Đảo đặt sẵn trong Scene (ví dụ Island1) dùng làm Đảo #1 và tự tách khỏi EndlessOceanGrid khi Start.")]
+        [Tooltip("Tùy chọn: Đảo đặt sẵn trong Scene (ví dụ Island1) dùng làm Đảo #1 và tự gắn vào ô EndlessOceanGrid.")]
         [SerializeField] private DockableIsland _initialSceneIsland;
 
         [Header("Scene UI Popups")]
@@ -87,13 +88,16 @@ namespace EchoesOfTheDeep.Environment
                 var shipController = FindAnyObjectByType<ShipController>();
                 if (shipController != null) _ship = shipController.transform;
             }
+            if (_oceanGrid == null)
+            {
+                _oceanGrid = FindAnyObjectByType<EndlessOceanGrid>();
+            }
 
             DisableConflictingRelocatingWorldManagers();
 
             if (_initialSceneIsland != null)
             {
-                // Detach from EndlessOceanGrid/MainIsland before any 300m tile shift can teleport the island.
-                _initialSceneIsland.transform.SetParent(null, true);
+                AttachIslandToOceanTile(_initialSceneIsland.transform);
                 AdoptIsland(_initialSceneIsland, 1);
             }
             else
@@ -184,10 +188,17 @@ namespace EchoesOfTheDeep.Environment
 
             Vector3 spawnPos = ComputeSpawnPosition(origin, _islandSpawnY, distance, UnityEngine.Random.value);
 
-            // Always spawn at scene root so EndlessOceanGrid tile shifts never move spawned islands.
+            // Attach spawned island to its containing EndlessOceanGrid tile so it loops every 3*tileSize (900m).
             DockableIsland instance = Instantiate(prefab, spawnPos, Quaternion.identity, null);
             instance.name = $"Island_{islandIndex}";
+            AttachIslandToOceanTile(instance.transform);
             AdoptIsland(instance, islandIndex);
+        }
+
+        private void AttachIslandToOceanTile(Transform islandTransform)
+        {
+            if (islandTransform == null || _oceanGrid == null) return;
+            _oceanGrid.AttachToContainingTile(islandTransform);
         }
 
         private void AdoptIsland(DockableIsland island, int islandIndex)

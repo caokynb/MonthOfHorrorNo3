@@ -13,11 +13,13 @@ namespace EchoesOfTheDeep.Audio
         [SerializeField] private AudioClip _oceanAmbienceClip;
         [SerializeField] private AudioClip _boatCreakClip;
         [SerializeField] private AudioClip _watcherCueClip;
+        [SerializeField] private AudioClip _watcherNoiseClip;
         [SerializeField] private AudioClip _earrapeClip;
 
         [Header("Audio Sources (Optional)")]
         [SerializeField] private AudioSource _ambientSource;
         [SerializeField] private AudioSource _boatCreakSource;
+        [SerializeField] private AudioSource _watcherNoiseSource;
         [SerializeField] private AudioSource _scareSource;
 
         [Header("Base Volumes")]
@@ -28,6 +30,12 @@ namespace EchoesOfTheDeep.Audio
         [SerializeField] private float _boatMaxSpeedForAudio = 7f;
         [Range(0f, 1f)]
         [SerializeField] private float _watcherCueVolume = 0.75f;
+        [Range(0f, 1f)]
+        [SerializeField] private float _watcherNoiseMaxVolume = 0.65f;
+        [Range(0.5f, 1.5f)]
+        [SerializeField] private float _watcherNoiseMinPitch = 0.85f;
+        [Range(0.5f, 1.5f)]
+        [SerializeField] private float _watcherNoiseMaxPitch = 1.25f;
         [Range(0f, 1f)]
         [SerializeField] private float _earrapeVolume = 1f;
 
@@ -45,6 +53,7 @@ namespace EchoesOfTheDeep.Audio
         [SerializeField] private ShipController _shipController;
 
         private Rigidbody _shipRigidbody;
+        private AudioClip _generatedWatcherNoiseClip;
         private float _dreadLevel;
         private float _nextDipTimer;
         private float _dipRemaining;
@@ -107,10 +116,17 @@ namespace EchoesOfTheDeep.Audio
 
             if (_ambientSource != null) _ambientSource.volume = _ambientBaseVolume;
             if (_boatCreakSource != null) _boatCreakSource.volume = 0f;
+            StopWatcherNoise();
         }
 
         private void OnDestroy()
         {
+            if (_generatedWatcherNoiseClip != null)
+            {
+                Destroy(_generatedWatcherNoiseClip);
+                _generatedWatcherNoiseClip = null;
+            }
+
             if (Instance == this)
             {
                 Instance = null;
@@ -160,12 +176,65 @@ namespace EchoesOfTheDeep.Audio
             _scareSource.PlayOneShot(_watcherCueClip, Mathf.Clamp01(_watcherCueVolume));
         }
 
+        public void SetWatcherNoiseIntensity(float intensity01)
+        {
+            if (_isScareLocked || intensity01 <= 0.001f)
+            {
+                StopWatcherNoise();
+                return;
+            }
+
+            if (_watcherNoiseSource == null) EnsureSources();
+            if (_watcherNoiseSource == null) return;
+
+            if (_watcherNoiseClip == null && _generatedWatcherNoiseClip == null)
+            {
+                _generatedWatcherNoiseClip = CreatePlaceholderWatcherNoiseClip();
+            }
+
+            AudioClip activeClip = _watcherNoiseClip != null ? _watcherNoiseClip : _generatedWatcherNoiseClip;
+            if (activeClip == null) return;
+
+            if (_watcherNoiseSource.clip != activeClip)
+            {
+                _watcherNoiseSource.clip = activeClip;
+            }
+            _watcherNoiseSource.loop = true;
+
+            ComputeWatcherNoiseParameters(
+                intensity01,
+                _watcherNoiseMaxVolume,
+                _watcherNoiseMinPitch,
+                _watcherNoiseMaxPitch,
+                out float volume,
+                out float pitch);
+
+            _watcherNoiseSource.volume = volume;
+            _watcherNoiseSource.pitch = pitch;
+
+            if (!_watcherNoiseSource.isPlaying && isActiveAndEnabled)
+            {
+                _watcherNoiseSource.Play();
+            }
+        }
+
+        private void StopWatcherNoise()
+        {
+            if (_watcherNoiseSource == null) return;
+            _watcherNoiseSource.volume = 0f;
+            if (_watcherNoiseSource.isPlaying)
+            {
+                _watcherNoiseSource.Stop();
+            }
+        }
+
         public void PlayEarrape()
         {
             _isScareLocked = true;
 
             if (_ambientSource != null) _ambientSource.volume = 0f;
             if (_boatCreakSource != null) _boatCreakSource.volume = 0f;
+            StopWatcherNoise();
 
             if (_scareSource != null && _earrapeClip != null)
             {
@@ -186,6 +255,7 @@ namespace EchoesOfTheDeep.Audio
         {
             if (_ambientSource == null) _ambientSource = CreateChildAudioSource("AmbientSource");
             if (_boatCreakSource == null) _boatCreakSource = CreateChildAudioSource("BoatCreakSource");
+            if (_watcherNoiseSource == null) _watcherNoiseSource = CreateChildAudioSource("WatcherNoiseSource");
             if (_scareSource == null) _scareSource = CreateChildAudioSource("ScareSource");
         }
 
@@ -258,6 +328,65 @@ namespace EchoesOfTheDeep.Audio
 
             float target = dipRemaining > 0f ? Mathf.Clamp(dipTargetVolume, 0.05f, 1f) : 1f;
             return Mathf.MoveTowards(currentMultiplier, target, Mathf.Max(0.1f, fadeSpeed) * dt);
+        }
+
+        public static void ComputeWatcherNoiseParameters(
+            float intensity01,
+            float maxVolume,
+            float minPitch,
+            float maxPitch,
+            out float volume,
+            out float pitch)
+        {
+            float t = Mathf.Clamp01(intensity01);
+            float safeMaxVol = Mathf.Clamp01(maxVolume);
+            float safeMinPitch = Mathf.Clamp(minPitch, 0.5f, 1.5f);
+            float safeMaxPitch = Mathf.Clamp(maxPitch, safeMinPitch, 1.5f);
+
+            // Start smoothly from 0 and build gradually as Watcher stays on screen
+            volume = t <= 0.001f ? 0f : safeMaxVol * Mathf.Pow(t, 1.25f);
+            pitch = Mathf.Lerp(safeMinPitch, safeMaxPitch, t);
+        }
+
+        public static AudioClip CreatePlaceholderWatcherNoiseClip(float durationSeconds = 1.5f, int sampleRate = 22050)
+        {
+            int safeRate = Mathf.Max(8000, sampleRate);
+            int sampleCount = Mathf.Max(1024, Mathf.RoundToInt(durationSeconds * safeRate));
+            float[] samples = new float[sampleCount];
+
+            // 15ms fade at boundaries prevents loop clicks.
+            int fadeSamples = Mathf.Max(1, Mathf.RoundToInt(0.015f * safeRate));
+            uint rngState = 0x9E3779B9u;
+            float lowPass = 0f;
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                // Deterministic Xorshift PRNG so static generation is reproducible in tests
+                rngState ^= rngState << 13;
+                rngState ^= rngState >> 17;
+                rngState ^= rngState << 5;
+                float white = (rngState / (float)uint.MaxValue) * 2f - 1f;
+
+                lowPass = Mathf.Lerp(lowPass, white, 0.35f);
+                float t = (float)i / safeRate;
+                float buzz = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.14f;
+
+                float edgeFade = 1f;
+                if (i < fadeSamples)
+                {
+                    edgeFade = (float)i / fadeSamples;
+                }
+                else if (i > sampleCount - fadeSamples)
+                {
+                    edgeFade = (float)(sampleCount - 1 - i) / fadeSamples;
+                }
+
+                samples[i] = Mathf.Clamp((white * 0.45f + lowPass * 0.40f + buzz) * 0.38f * edgeFade, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("TempWatcherStatic_Procedural", sampleCount, 1, safeRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
     }
 }
